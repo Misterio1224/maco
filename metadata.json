@@ -1,0 +1,6 @@
+{
+  "name": "MACO — Gestion Pénitentiaire",
+  "description": "Application web de gestion administrative et opérationnelle de la Maison d'Arrêt et de Correction de Ouagadougou (MACO), connectée à Firebase Firestore et Authentication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,609 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------------------------------
+    // 0. Filet de sécurité global (Refus par défaut)
+    // -----------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. Primitives globales d'identité, d'ID et de types
+    // -----------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'saifisawadogo87@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function myRole() {
+      return isBootstrappedAdmin()
+        ? 'ADMIN'
+        : (hasUserDoc() && get(userDocPath(request.auth.uid)).data.isActive == true
+            ? get(userDocPath(request.auth.uid)).data.role
+            : '');
+    }
+
+    function isAdmin() {
+      return isVerified() && (isBootstrappedAdmin() || myRole() == 'ADMIN');
+    }
+
+    function isDirectorOrAdmin() {
+      return isVerified() && (isBootstrappedAdmin() || myRole() == 'ADMIN' || myRole() == 'DIRECTOR');
+    }
+
+    function isStaff() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        myRole() == 'ADMIN' ||
+        myRole() == 'DIRECTOR' ||
+        myRole() == 'OFFICER'
+      );
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. Helpers de validation stricts (Anti-Update-Gap & Taille bornée)
+    // -----------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'isActive',
+          'matriculePro', 'phone', 'address', 'birthDate', 'gender',
+          'jobTitle', 'photoUrl', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120
+        && data.role in ['ADMIN', 'DIRECTOR', 'OFFICER']
+        && data.isActive is bool
+        && isOptString(data, 'matriculePro', 40)
+        && isOptString(data, 'phone', 40)
+        && isOptString(data, 'address', 240)
+        && isOptString(data, 'birthDate', 20)
+        && (!( 'gender' in data ) || data.gender in ['M', 'F', ''])
+        && isOptString(data, 'jobTitle', 100)
+        && isOptString(data, 'photoUrl', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInmate(data) {
+      return data.keys().hasAll([
+          'matricule', 'lastName', 'firstName', 'gender', 'admissionDate',
+          'currentStatus', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'matricule', 'lastName', 'firstName', 'birthDate', 'birthPlace',
+          'gender', 'nationality', 'address', 'admissionDate', 'legalReason',
+          'judicialReference', 'sentenceMonths', 'expectedReleaseDate',
+          'currentStatus', 'photoUrl', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.matricule is string && data.matricule.size() >= 3 && data.matricule.size() <= 40
+        && data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80
+        && data.gender in ['M', 'F']
+        && data.admissionDate is string && data.admissionDate.size() >= 8 && data.admissionDate.size() <= 20
+        && data.currentStatus in ['DETENU', 'PREVENU', 'TRANSFERE', 'LIBERE', 'EVADE', 'DECEDE']
+        && data.isArchived is bool
+        && isOptString(data, 'birthDate', 20)
+        && isOptString(data, 'birthPlace', 120)
+        && isOptString(data, 'nationality', 80)
+        && isOptString(data, 'address', 240)
+        && isOptString(data, 'legalReason', 300)
+        && isOptString(data, 'judicialReference', 80)
+        && isOptNumber(data, 'sentenceMonths', 0, 1200)
+        && isOptString(data, 'expectedReleaseDate', 20)
+        && isOptString(data, 'photoUrl', 500)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficer(data) {
+      return data.keys().hasAll([
+          'matriculePro', 'lastName', 'firstName', 'gender',
+          'functionTitle', 'rank', 'status', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'matriculePro', 'lastName', 'firstName', 'birthDate', 'gender',
+          'phone', 'email', 'address', 'functionTitle', 'rank', 'hireDate',
+          'status', 'currentUnit', 'isArchived', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.matriculePro is string && data.matriculePro.size() >= 3 && data.matriculePro.size() <= 40
+        && data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80
+        && data.gender in ['M', 'F']
+        && data.functionTitle is string && data.functionTitle.size() >= 2 && data.functionTitle.size() <= 100
+        && data.rank is string && data.rank.size() >= 2 && data.rank.size() <= 80
+        && data.status in ['ACTIF', 'CONGE', 'SUSPENDU', 'RETRAITE', 'INACTIF']
+        && data.isArchived is bool
+        && isOptString(data, 'birthDate', 20)
+        && isOptString(data, 'phone', 40)
+        && isOptString(data, 'email', 160)
+        && isOptString(data, 'address', 240)
+        && isOptString(data, 'hireDate', 20)
+        && isOptString(data, 'currentUnit', 120)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficerAssignment(data) {
+      return data.keys().hasAll([
+          'officerId', 'officerName', 'postOrUnit', 'functionAssigned',
+          'startDate', 'assignedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'officerId', 'officerName', 'postOrUnit', 'functionAssigned',
+          'startDate', 'endDate', 'notes', 'assignedBy', 'createdAt'
+        ])
+        && isValidId(data.officerId)
+        && data.officerName is string && data.officerName.size() >= 2 && data.officerName.size() <= 160
+        && data.postOrUnit is string && data.postOrUnit.size() >= 2 && data.postOrUnit.size() <= 120
+        && data.functionAssigned is string && data.functionAssigned.size() >= 2 && data.functionAssigned.size() <= 120
+        && data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 20
+        && isOptString(data, 'endDate', 20)
+        && isOptString(data, 'notes', 400)
+        && isValidId(data.assignedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIncarceration(data) {
+      return data.keys().hasAll([
+          'inmateId', 'inmateName', 'inmateMatricule', 'prisonRegisterNo',
+          'entryDate', 'legalReason', 'judicialReference', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'inmateId', 'inmateName', 'inmateMatricule', 'prisonRegisterNo',
+          'entryDate', 'legalReason', 'judicialReference', 'courtDecision',
+          'sentenceMonths', 'expectedReleaseDate', 'status', 'observations',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.inmateId)
+        && data.inmateName is string && data.inmateName.size() >= 2 && data.inmateName.size() <= 160
+        && data.inmateMatricule is string && data.inmateMatricule.size() >= 3 && data.inmateMatricule.size() <= 40
+        && data.prisonRegisterNo is string && data.prisonRegisterNo.size() >= 3 && data.prisonRegisterNo.size() <= 50
+        && data.entryDate is string && data.entryDate.size() >= 8 && data.entryDate.size() <= 20
+        && data.legalReason is string && data.legalReason.size() >= 2 && data.legalReason.size() <= 300
+        && data.judicialReference is string && data.judicialReference.size() >= 2 && data.judicialReference.size() <= 100
+        && data.status in ['EN_COURS', 'DETENTION_PROVISOIRE', 'TRANSFERE', 'LIBERE']
+        && isOptString(data, 'courtDecision', 300)
+        && isOptNumber(data, 'sentenceMonths', 0, 1200)
+        && isOptString(data, 'expectedReleaseDate', 20)
+        && isOptString(data, 'observations', 800)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransfer(data) {
+      return data.keys().hasAll([
+          'incarcerationId', 'inmateId', 'inmateName', 'originFacility',
+          'destinationFacility', 'transferDate', 'reason', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'incarcerationId', 'inmateId', 'inmateName', 'originFacility',
+          'destinationFacility', 'transferDate', 'reason', 'orderReference',
+          'createdBy', 'createdAt'
+        ])
+        && isValidId(data.incarcerationId)
+        && isValidId(data.inmateId)
+        && data.inmateName is string && data.inmateName.size() >= 2 && data.inmateName.size() <= 160
+        && data.originFacility is string && data.originFacility.size() >= 2 && data.originFacility.size() <= 160
+        && data.destinationFacility is string && data.destinationFacility.size() >= 2 && data.destinationFacility.size() <= 160
+        && data.transferDate is string && data.transferDate.size() >= 8 && data.transferDate.size() <= 20
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300
+        && isOptString(data, 'orderReference', 80)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRelease(data) {
+      return data.keys().hasAll([
+          'incarcerationId', 'inmateId', 'inmateName', 'actualReleaseDate',
+          'releaseType', 'decisionReason', 'validatedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'incarcerationId', 'inmateId', 'inmateName', 'actualReleaseDate',
+          'releaseType', 'decisionReason', 'documentReference', 'validatedBy', 'createdAt'
+        ])
+        && isValidId(data.incarcerationId)
+        && isValidId(data.inmateId)
+        && data.inmateName is string && data.inmateName.size() >= 2 && data.inmateName.size() <= 160
+        && data.actualReleaseDate is string && data.actualReleaseDate.size() >= 8 && data.actualReleaseDate.size() <= 20
+        && data.releaseType in ['FIN_PEINE', 'GRACE', 'LIBERATION_CONDITIONNELLE', 'DECISION_JUDICIAIRE', 'AUTRE']
+        && data.decisionReason is string && data.decisionReason.size() >= 2 && data.decisionReason.size() <= 300
+        && isOptString(data, 'documentReference', 100)
+        && isValidId(data.validatedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCriminalZone(data) {
+      return data.keys().hasAll([
+          'name', 'locationLabel', 'latitude', 'longitude', 'riskLevel',
+          'aggregatedIncidents', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'locationLabel', 'latitude', 'longitude', 'riskLevel',
+          'aggregatedIncidents', 'mainCategory', 'referencePeriod', 'description',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.locationLabel is string && data.locationLabel.size() >= 2 && data.locationLabel.size() <= 180
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.riskLevel in ['FAIBLE', 'MODERE', 'ELEVE', 'CRITIQUE']
+        && data.aggregatedIncidents is number && data.aggregatedIncidents >= 0 && data.aggregatedIncidents <= 1000000
+        && isOptString(data, 'mainCategory', 120)
+        && isOptString(data, 'referencePeriod', 60)
+        && isOptString(data, 'description', 500)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'channel', 'recipientContact', 'eventType', 'subject',
+          'message', 'status', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'channel', 'recipientContact', 'eventType', 'subject',
+          'message', 'status', 'errorDetail', 'createdBy', 'createdAt'
+        ])
+        && data.channel in ['EMAIL', 'SMS', 'WHATSAPP', 'INTERNE']
+        && data.recipientContact is string && data.recipientContact.size() >= 2 && data.recipientContact.size() <= 160
+        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 80
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 1000
+        && data.status in ['EN_ATTENTE', 'ENVOYE', 'ECHEC']
+        && isOptString(data, 'errorDetail', 300)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'userId', 'userEmail', 'userRole', 'action',
+          'targetModel', 'targetId', 'description', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userEmail', 'userRole', 'action',
+          'targetModel', 'targetId', 'description', 'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() <= 160
+        && data.userRole is string && data.userRole.size() <= 40
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 40
+        && data.targetModel is string && data.targetModel.size() >= 2 && data.targetModel.size() <= 60
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Règles par collection
+    // -----------------------------------------------------------------------
+
+    // Module 1 & 2 : Comptes utilisateurs et profils (isolation PII stricte)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isDirectorOrAdmin());
+      allow list: if isDirectorOrAdmin();
+
+      // Auto-création sécurisée : impossible de s'auto-attribuer ADMIN/DIRECTOR (sauf compte admin amorcé)
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'ADMIN' && incoming().isActive == true) ||
+          (!isBootstrappedAdmin() && incoming().role == 'OFFICER' && incoming().isActive == true)
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action Admin : gestion des rôles et activation
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'role', 'isActive', 'displayName', 'matriculePro', 'phone',
+            'address', 'birthDate', 'gender', 'jobTitle', 'photoUrl', 'updatedAt'
+          ])) ||
+          // Action Propriétaire : modification de son propre profil sans élévation de privilèges
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().isActive == existing().isActive
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'matriculePro', 'phone', 'address', 'birthDate',
+              'gender', 'jobTitle', 'photoUrl', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // Module 3 : Détenus
+    match /inmates/{inmateId} {
+      allow get: if isStaff() && isValidId(inmateId);
+      allow list: if isStaff();
+
+      allow create: if isStaff()
+        && isValidId(inmateId)
+        && isValidInmate(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isStaff()
+        && isValidId(inmateId)
+        && isValidInmate(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Directeur / Admin : toutes opérations y compris archivage logique
+          (isDirectorOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'matricule', 'lastName', 'firstName', 'birthDate', 'birthPlace',
+            'gender', 'nationality', 'address', 'admissionDate', 'legalReason',
+            'judicialReference', 'sentenceMonths', 'expectedReleaseDate',
+            'currentStatus', 'photoUrl', 'isArchived', 'updatedAt'
+          ])) ||
+          // Agent : mise à jour opérationnelle sans archivage ni modification du matricule
+          (incoming().isArchived == existing().isArchived && incoming().matricule == existing().matricule
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastName', 'firstName', 'birthDate', 'birthPlace', 'gender',
+              'nationality', 'address', 'legalReason', 'judicialReference',
+              'sentenceMonths', 'expectedReleaseDate', 'currentStatus', 'photoUrl', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(inmateId);
+    }
+
+    // Module 4 : Agents pénitentiaires
+    match /officers/{officerId} {
+      allow get: if isStaff() && isValidId(officerId);
+      allow list: if isStaff();
+
+      allow create: if isDirectorOrAdmin()
+        && isValidId(officerId)
+        && isValidOfficer(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isDirectorOrAdmin()
+        && isValidId(officerId)
+        && isValidOfficer(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'matriculePro', 'lastName', 'firstName', 'birthDate', 'gender',
+          'phone', 'email', 'address', 'functionTitle', 'rank', 'hireDate',
+          'status', 'currentUnit', 'isArchived', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(officerId);
+    }
+
+    // Module 4b : Affectations des agents
+    match /officerAssignments/{assignmentId} {
+      allow get: if isStaff() && isValidId(assignmentId);
+      allow list: if isStaff();
+
+      allow create: if isDirectorOrAdmin()
+        && isValidId(assignmentId)
+        && isValidOfficerAssignment(incoming())
+        && incoming().assignedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/officers/$(incoming().officerId));
+
+      allow update: if isDirectorOrAdmin()
+        && isValidId(assignmentId)
+        && isValidOfficerAssignment(incoming())
+        && incoming().officerId == existing().officerId
+        && incoming().assignedBy == existing().assignedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'postOrUnit', 'functionAssigned', 'startDate', 'endDate', 'notes'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    // Module 5 : Incarcérations (verrouillage de l'état terminal LIBERE)
+    match /incarcerations/{incarcerationId} {
+      allow get: if isStaff() && isValidId(incarcerationId);
+      allow list: if isStaff();
+
+      allow create: if isStaff()
+        && isValidId(incarcerationId)
+        && isValidIncarceration(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/inmates/$(incoming().inmateId));
+
+      allow update: if isStaff()
+        && isValidId(incarcerationId)
+        && isValidIncarceration(incoming())
+        && incoming().inmateId == existing().inmateId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'LIBERE' && isDirectorOrAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'entryDate', 'legalReason', 'judicialReference', 'courtDecision',
+              'sentenceMonths', 'expectedReleaseDate', 'status', 'observations', 'updatedAt'
+            ])) ||
+          (existing().status != 'LIBERE' && incoming().status != 'LIBERE'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'legalReason', 'judicialReference', 'courtDecision',
+              'sentenceMonths', 'expectedReleaseDate', 'observations', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(incarcerationId);
+    }
+
+    // Module 5b : Transferts
+    match /transfers/{transferId} {
+      allow get: if isStaff() && isValidId(transferId);
+      allow list: if isStaff();
+
+      allow create: if isStaff()
+        && isValidId(transferId)
+        && isValidTransfer(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/incarcerations/$(incoming().incarcerationId));
+
+      allow update: if isDirectorOrAdmin()
+        && isValidId(transferId)
+        && isValidTransfer(incoming())
+        && incoming().incarcerationId == existing().incarcerationId
+        && incoming().inmateId == existing().inmateId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'destinationFacility', 'transferDate', 'reason', 'orderReference'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(transferId);
+    }
+
+    // Module 5c : Libérations (validation Directeur/Admin uniquement)
+    match /releases/{releaseId} {
+      allow get: if isStaff() && isValidId(releaseId);
+      allow list: if isStaff();
+
+      allow create: if isDirectorOrAdmin()
+        && isValidId(releaseId)
+        && isValidRelease(incoming())
+        && incoming().validatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/incarcerations/$(incoming().incarcerationId));
+
+      allow update: if isAdmin()
+        && isValidId(releaseId)
+        && isValidRelease(incoming())
+        && incoming().incarcerationId == existing().incarcerationId
+        && incoming().inmateId == existing().inmateId
+        && incoming().validatedBy == existing().validatedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'actualReleaseDate', 'releaseType', 'decisionReason', 'documentReference'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(releaseId);
+    }
+
+    // Module 6 : Zones criminogènes (données agrégées et anonymisées)
+    match /criminalZones/{zoneId} {
+      allow get: if isStaff() && isValidId(zoneId);
+      allow list: if isStaff();
+
+      allow create: if isDirectorOrAdmin()
+        && isValidId(zoneId)
+        && isValidCriminalZone(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isDirectorOrAdmin()
+        && isValidId(zoneId)
+        && isValidCriminalZone(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'locationLabel', 'latitude', 'longitude', 'riskLevel',
+          'aggregatedIncidents', 'mainCategory', 'referencePeriod', 'description', 'updatedAt'
+        ]);
+
+      allow delete: if isDirectorOrAdmin() && isValidId(zoneId);
+    }
+
+    // Notifications (Email / SMS / WhatsApp / Internes)
+    match /notifications/{notificationId} {
+      allow get: if isStaff() && isValidId(notificationId);
+      allow list: if isStaff();
+
+      allow create: if isStaff()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isDirectorOrAdmin()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorDetail']);
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // Journal d'audit immuable
+    match /activityLogs/{logId} {
+      allow get: if isDirectorOrAdmin() && isValidId(logId);
+      allow list: if isDirectorOrAdmin();
+
+      allow create: if isStaff()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}

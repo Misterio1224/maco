@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Compte utilisateur et profil professionnel avec rôle RBAC (Administrateur, Directeur, Agent).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "DIRECTOR", "OFFICER"] },
+        "isActive": { "type": "boolean" },
+        "matriculePro": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["M", "F", ""] },
+        "jobTitle": { "type": "string", "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "Inmate": {
+      "title": "Inmate",
+      "description": "Dossier administratif et identité d'un détenu de la MACO.",
+      "type": "object",
+      "properties": {
+        "matricule": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "birthPlace": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["M", "F"] },
+        "nationality": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "admissionDate": { "type": "string", "maxLength": 20 },
+        "legalReason": { "type": "string", "maxLength": 300 },
+        "judicialReference": { "type": "string", "maxLength": 80 },
+        "sentenceMonths": { "type": "number" },
+        "expectedReleaseDate": { "type": "string", "maxLength": 20 },
+        "currentStatus": { "type": "string", "enum": ["DETENU", "PREVENU", "TRANSFERE", "LIBERE", "EVADE", "DECEDE"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "isArchived": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matricule", "lastName", "firstName", "gender", "admissionDate", "currentStatus", "isArchived", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Officer": {
+      "title": "Officer",
+      "description": "Agent de la garde pénitentiaire de la MACO.",
+      "type": "object",
+      "properties": {
+        "matriculePro": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["M", "F"] },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "functionTitle": { "type": "string", "maxLength": 100 },
+        "rank": { "type": "string", "maxLength": 80 },
+        "hireDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["ACTIF", "CONGE", "SUSPENDU", "RETRAITE", "INACTIF"] },
+        "currentUnit": { "type": "string", "maxLength": 120 },
+        "isArchived": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matriculePro", "lastName", "firstName", "gender", "functionTitle", "rank", "status", "isArchived", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OfficerAssignment": {
+      "title": "OfficerAssignment",
+      "description": "Historique des affectations et postes d'un agent pénitentiaire.",
+      "type": "object",
+      "properties": {
+        "officerId": { "type": "string", "maxLength": 128 },
+        "officerName": { "type": "string", "maxLength": 160 },
+        "postOrUnit": { "type": "string", "maxLength": 120 },
+        "functionAssigned": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officerId", "officerName", "postOrUnit", "functionAssigned", "startDate", "assignedBy", "createdAt"]
+    },
+    "Incarceration": {
+      "title": "Incarceration",
+      "description": "Dossier d'incarcération lié à un détenu avec références judiciaires.",
+      "type": "object",
+      "properties": {
+        "inmateId": { "type": "string", "maxLength": 128 },
+        "inmateName": { "type": "string", "maxLength": 160 },
+        "inmateMatricule": { "type": "string", "maxLength": 40 },
+        "prisonRegisterNo": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "entryDate": { "type": "string", "maxLength": 20 },
+        "legalReason": { "type": "string", "maxLength": 300 },
+        "judicialReference": { "type": "string", "maxLength": 100 },
+        "courtDecision": { "type": "string", "maxLength": 300 },
+        "sentenceMonths": { "type": "number" },
+        "expectedReleaseDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["EN_COURS", "DETENTION_PROVISOIRE", "TRANSFERE", "LIBERE"] },
+        "observations": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inmateId", "inmateName", "inmateMatricule", "prisonRegisterNo", "entryDate", "legalReason", "judicialReference", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Transfer": {
+      "title": "Transfer",
+      "description": "Enregistrement d'un transfert pénitentiaire lié à une incarcération.",
+      "type": "object",
+      "properties": {
+        "incarcerationId": { "type": "string", "maxLength": 128 },
+        "inmateId": { "type": "string", "maxLength": 128 },
+        "inmateName": { "type": "string", "maxLength": 160 },
+        "originFacility": { "type": "string", "maxLength": 160 },
+        "destinationFacility": { "type": "string", "maxLength": 160 },
+        "transferDate": { "type": "string", "maxLength": 20 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "orderReference": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["incarcerationId", "inmateId", "inmateName", "originFacility", "destinationFacility", "transferDate", "reason", "createdBy", "createdAt"]
+    },
+    "Release": {
+      "title": "Release",
+      "description": "Acte de libération officiel clôturant une incarcération.",
+      "type": "object",
+      "properties": {
+        "incarcerationId": { "type": "string", "maxLength": 128 },
+        "inmateId": { "type": "string", "maxLength": 128 },
+        "inmateName": { "type": "string", "maxLength": 160 },
+        "actualReleaseDate": { "type": "string", "maxLength": 20 },
+        "releaseType": { "type": "string", "enum": ["FIN_PEINE", "GRACE", "LIBERATION_CONDITIONNELLE", "DECISION_JUDICIAIRE", "AUTRE"] },
+        "decisionReason": { "type": "string", "maxLength": 300 },
+        "documentReference": { "type": "string", "maxLength": 100 },
+        "validatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["incarcerationId", "inmateId", "inmateName", "actualReleaseDate", "releaseType", "decisionReason", "validatedBy", "createdAt"]
+    },
+    "CriminalZone": {
+      "title": "CriminalZone",
+      "description": "Zone criminogène géolocalisée avec données strictement agrégées et anonymisées.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "locationLabel": { "type": "string", "maxLength": 180 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "riskLevel": { "type": "string", "enum": ["FAIBLE", "MODERE", "ELEVE", "CRITIQUE"] },
+        "aggregatedIncidents": { "type": "number" },
+        "mainCategory": { "type": "string", "maxLength": 120 },
+        "referencePeriod": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "locationLabel", "latitude", "longitude", "riskLevel", "aggregatedIncidents", "createdBy", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Journal des notifications Email, SMS, WhatsApp et alertes internes.",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "enum": ["EMAIL", "SMS", "WHATSAPP", "INTERNE"] },
+        "recipientContact": { "type": "string", "maxLength": 160 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["EN_ATTENTE", "ENVOYE", "ECHEC"] },
+        "errorDetail": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "recipientContact", "eventType", "subject", "message", "status", "createdBy", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Journal d'audit immuable des opérations sensibles.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 40 },
+        "targetModel": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "userRole", "action", "targetModel", "targetId", "description", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Profils utilisateurs et rôles RBAC (lecture PII restreinte au propriétaire ou Admin/Directeur)."
+    },
+    "/inmates/{inmateId}": {
+      "schema": { "$ref": "Inmate" },
+      "description": "Dossiers individuels des détenus."
+    },
+    "/officers/{officerId}": {
+      "schema": { "$ref": "Officer" },
+      "description": "Agents de la garde pénitentiaire."
+    },
+    "/officerAssignments/{assignmentId}": {
+      "schema": { "$ref": "OfficerAssignment" },
+      "description": "Historique des affectations des agents."
+    },
+    "/incarcerations/{incarcerationId}": {
+      "schema": { "$ref": "Incarceration" },
+      "description": "Dossiers d'incarcération liés aux détenus."
+    },
+    "/transfers/{transferId}": {
+      "schema": { "$ref": "Transfer" },
+      "description": "Historique des transferts inter-établissements."
+    },
+    "/releases/{releaseId}": {
+      "schema": { "$ref": "Release" },
+      "description": "Actes de libération officiels."
+    },
+    "/criminalZones/{zoneId}": {
+      "schema": { "$ref": "CriminalZone" },
+      "description": "Zones criminogènes agrégées et anonymisées."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "NotificationRecord" },
+      "description": "Historique des alertes Email/SMS/WhatsApp/Internes."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "ActivityLog" },
+      "description": "Journal d'audit immuable."
+    }
+  }
+}
